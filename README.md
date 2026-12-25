@@ -2,6 +2,8 @@
 
 A patient-facing SMART on FHIR app for GitHub Pages. The patient signs in against the SMART Health IT R4 sandbox and sees their identity and recent height, blood pressure, HDL, and LDL results.
 
+The app also includes a migraine diary demo for fictional class data. Diary entries are stored only in the current browser and device; they are not sent to FHIR or to a server. Do not enter real health information.
+
 ## Files
 
 | File | Purpose |
@@ -29,3 +31,7 @@ These URLs assume a project site with the default domain. A repository named `<o
 ## Patient sign-in
 
 `launch.html` starts a standalone launch at the [SMART Health IT R4 sandbox](https://launch.smarthealthit.org/). After authorization, `index.html` reads the signed-in Patient and searches that patient's Observations for height, blood pressure, HDL, and LDL. It does not read other resource types. [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
+
+## Migraine diary demo
+
+The diary lets a sandbox patient add fictional migraine episodes with a date and time, intensity from 1 to 10, duration, medication, and notes/comments. Entries are stored in that browser's local storage under the sandbox patient ID; they are not saved to the FHIR server, shared, or synced across devices. Clearing browser storage removes them. This is a learning demo, not secure storage for actual patient information.
