@@ -34,4 +34,4 @@ These URLs assume a project site with the default domain. A repository named `<o
 
 ## Migraine diary demo
 
-The diary lets a sandbox patient add fictional migraine episodes with a date and time, intensity from 1 to 10, duration, medication, and notes/comments. Entries are stored in that browser's local storage under the sandbox patient ID; they are not saved to the FHIR server, shared, or synced across devices. Clearing browser storage removes them. This is a learning demo, not secure storage for actual patient information.
+The diary lets a sandbox patient add fictional migraine episodes with a date and time, intensity from 1 to 10, duration, medication, and notes/comments. A monthly calendar summarizes episode counts by day. Entries are stored in that browser's local storage under the sandbox patient ID; they are not saved to the FHIR server, shared, or synced across devices. Clearing browser storage removes them. This is a learning demo, not secure storage for actual patient information.
