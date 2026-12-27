@@ -77,13 +77,6 @@
       <p class="brand-name">Migraine App</p>
     </header>
 
-    <section id="signed-out" aria-label="Sign in">
-      <p>Sign in as the patient to view your identity and use the migraine diary.</p>
-      <ul>
-        <li><a href="./launch.html">Sign in</a></li>
-      </ul>
-    </section>
-
     <section id="record" hidden>
       <h2>Patient</h2>
       <dl>
@@ -172,11 +165,17 @@
     var calendarMonth = new Date();
     var activeClient = null;
     var migraineCode = "37796009";
+    var authParams = new URLSearchParams(location.search);
+    var authReturn = authParams.has("code") || authParams.has("state") || authParams.has("error");
 
-    FHIR.oauth2.ready().then(function (client) {
-        showRecord();
-        return loadRecord(client);
-      })["catch"](showPatientError);
+    if (!authReturn) {
+      location.replace("./launch.html");
+    } else {
+      FHIR.oauth2.ready().then(function (client) {
+          showRecord();
+          return loadRecord(client);
+        })["catch"](showPatientError);
+    }
 
     document.getElementById("sign-out").addEventListener("click", signOut);
     document.getElementById("migraine-form").addEventListener("submit", addMigraineEntry);
@@ -595,26 +594,23 @@
 
     // Shows the authorized patient record and local migraine diary.
     function showRecord() {
-      document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
     }
 
     // Shows a readable Patient-load or authorization error instead of leaving
-    // a blank page, while the signed-out links remain available when appropriate.
+    // a blank page after an authorization or Patient read failure.
     function showPatientError() {
       document.getElementById("record").hidden = true;
-      document.getElementById("signed-out").hidden = false;
       var error = document.getElementById("error");
       error.hidden = false;
       error.textContent = "We couldn't load your patient record. Please sign in again.";
     }
 
-    // Clears the local SMART session and returns to the signed-out page so the
-    // student can end this viewing session using the existing sign-out link.
+    // Clears the local SMART session and returns directly to the patient sign-in page.
     function signOut(event) {
       event.preventDefault();
       sessionStorage.clear();
-      location.href = "./";
+      location.replace("./launch.html");
     }
   </script>
 </body>

@@ -16,6 +16,8 @@ The opening sign-in and patient views use the **Migraine App** brand logo. The o
 | Launch mode | Patient standalone launch (sandbox launch type `3`) |
 | Settings to enter | None. `launch.html` contains the sandbox and SMART launch configuration. |
 
+The repository root and `index.html` are not standalone landing pages. They redirect to `launch.html` unless the browser is completing an OAuth authorization callback.
+
 Steps:
 
 1. Open the first URL above. The branded patient sign-in page remains open until you choose **Sign in as a patient**.
