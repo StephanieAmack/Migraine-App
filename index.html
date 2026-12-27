@@ -100,8 +100,8 @@
       <section aria-labelledby="migraine-diary-heading">
         <h2 id="migraine-diary-heading">Migraine diary (demo)</h2>
         <aside class="demo-notice" aria-label="Demo data warning">
-          <strong>Demo only:</strong> use fictional information. Entries are stored in this browser on this device only.
-          Do not enter real health information; this demo storage is not secure, backed up, or shared with your care team.
+          <strong>Synthetic demo only:</strong> use fictional information. Saving an entry creates an Observation
+          in the signed-in SMART sandbox patient record. Do not enter real health information.
         </aside>
         <p id="diary-status" role="status" aria-live="polite"></p>
         <form id="migraine-form">
@@ -158,7 +158,7 @@
         </table>
 
         <h3>Saved demo entries</h3>
-        <p id="diary-empty">No demo entries saved for this sandbox patient in this browser yet.</p>
+        <p id="diary-empty">No demo entries saved for this sandbox patient yet.</p>
         <ol id="migraine-entries"></ol>
       </section>
 
@@ -169,8 +169,9 @@
   </main>
   <script>
     var diaryEntries = [];
-    var diaryStorageKey = "";
     var calendarMonth = new Date();
+    var activeClient = null;
+    var migraineCode = "37796009";
 
     FHIR.oauth2.ready().then(function (client) {
         showRecord();
@@ -182,55 +183,111 @@
     document.getElementById("previous-month").addEventListener("click", function () { changeCalendarMonth(-1); });
     document.getElementById("next-month").addEventListener("click", function () { changeCalendarMonth(1); });
 
-    // Reads the signed-in Patient and initializes the browser-local diary
-    // so the student sees identity and migraine tools together.
+    // Reads the signed-in Patient and loads this patient's migraine Observation
+    // resources so identity and sandbox diary entries are shown together.
     function loadRecord(client) {
+      activeClient = client;
       return client.patient.read().then(function (patient) {
         showPatient(patient);
-        initializeMigraineDiary(client.patient.id);
+        return initializeMigraineDiary(client.patient.id);
       });
     }
 
-    // Reads only this sandbox patient's browser-local demo entries and enables
-    // the form so the student sees a diary scoped to the signed-in test patient.
+    // Searches Observation resources for the signed-in sandbox patient and reads
+    // the migraine code, date, intensity, duration, medication, and notes fields.
     function initializeMigraineDiary(patientId) {
       if (!patientId) {
         setDiaryStatus("The sandbox patient ID is unavailable; demo entries cannot be loaded.", true);
         return;
       }
-      diaryStorageKey = "migraineDiaryDemo:" + encodeURIComponent(patientId);
-      var saved;
-      try {
-        saved = window.localStorage.getItem(diaryStorageKey);
-      } catch (error) {
-        setDiaryStatus("Browser storage is unavailable, so demo entries cannot be saved on this device.", true);
-        return;
-      }
-
-      try {
-        diaryEntries = saved ? JSON.parse(saved) : [];
-      } catch (error) {
-        setDiaryStatus("Saved demo entries could not be read. They have not been changed.", true);
-        return;
-      }
-      if (!Array.isArray(diaryEntries) || !diaryEntries.every(isValidMigraineEntry)) {
-        diaryEntries = [];
-        setDiaryStatus("Saved demo entries have an invalid format. They have not been changed.", true);
-        return;
-      }
-      diaryEntries.forEach(function (entry) {
-        if (typeof entry.notes !== "string") {
-          entry.notes = "";
-        }
-      });
-
       calendarMonth = new Date();
       calendarMonth.setDate(1);
       setDefaultMigraineDate();
-      document.getElementById("save-migraine").disabled = false;
-      renderMigraineEntries();
-      renderMigraineCalendar();
-      setDiaryStatus("Demo entries are saved only in this browser for this sandbox patient.");
+      document.getElementById("save-migraine").disabled = true;
+      setDiaryStatus("Loading saved migraine entries from the sandbox…");
+      return searchMigraineObservations(activeClient, patientId).then(function (entries) {
+        diaryEntries = entries;
+        document.getElementById("save-migraine").disabled = false;
+        renderMigraineEntries();
+        renderMigraineCalendar();
+        setDiaryStatus(entries.length
+          ? "Saved entries are loaded from the signed-in sandbox patient."
+          : "No migraine entries have been saved to this sandbox patient.");
+      }).catch(function () {
+        diaryEntries = [];
+        setDiaryStatus("We couldn't load saved migraine entries. Check that the app has Observation read permission and try again.", true);
+      });
+    }
+
+    // Searches Observation resources for the signed-in patient and follows next
+    // links, then reads effectiveDateTime and component fields into diary entries.
+    function searchMigraineObservations(client, patientId) {
+      var query = "Observation?patient=" + encodeURIComponent(patientId)
+        + "&code=http://snomed.info/sct|" + encodeURIComponent(migraineCode)
+        + "&_sort=-date&_count=100";
+      return client.request(query).then(function (bundle) {
+        return readMigraineObservationPages(client, bundle, []);
+      });
+    }
+
+    // Reads all matching Bundle pages and converts migraine Observation resources
+    // into the fields shown in the saved-entry list and monthly calendar.
+    function readMigraineObservationPages(client, bundle, entries) {
+      var resources = bundle && Array.isArray(bundle.entry) ? bundle.entry : [];
+      resources.forEach(function (item) {
+        if (item && item.resource && item.resource.resourceType === "Observation"
+          && observationHasMigraineCode(item.resource)) {
+          var entry = migraineEntryFromObservation(item.resource);
+          if (entry) entries.push(entry);
+        }
+      });
+      var links = bundle && Array.isArray(bundle.link) ? bundle.link : [];
+      var next = links.filter(function (link) { return link && link.relation === "next"; })[0];
+      if (!next || !next.url) return entries;
+      return client.request(next.url).then(function (nextBundle) {
+        return readMigraineObservationPages(client, nextBundle, entries);
+      });
+    }
+
+    // Checks the Observation code so the diary reads only migraine episodes
+    // identified by the SNOMED CT migraine code.
+    function observationHasMigraineCode(resource) {
+      var codings = resource && resource.code && Array.isArray(resource.code.coding)
+        ? resource.code.coding : [];
+      return codings.some(function (coding) {
+        return coding && coding.code === migraineCode;
+      });
+    }
+
+    // Reads one migraine Observation's id, effectiveDateTime, and components
+    // and converts them into the patient-facing diary entry shape.
+    function migraineEntryFromObservation(resource) {
+      if (!resource || !resource.id || !resource.effectiveDateTime) return null;
+      var components = Array.isArray(resource.component) ? resource.component : [];
+      var intensity = findComponent(components, "migraine-intensity");
+      var duration = findComponent(components, "migraine-duration-minutes");
+      var medication = findComponent(components, "migraine-medication");
+      var notes = findComponent(components, "migraine-notes");
+      return {
+        id: resource.id,
+        date: resource.effectiveDateTime,
+        intensity: intensity && intensity.valueInteger != null ? intensity.valueInteger : 1,
+        durationMinutes: duration && duration.valueQuantity && duration.valueQuantity.value != null
+          ? Number(duration.valueQuantity.value) : 1,
+        medication: medication && typeof medication.valueString === "string" ? medication.valueString : "",
+        notes: notes && typeof notes.valueString === "string" ? notes.valueString : ""
+      };
+    }
+
+    // Finds an episode component by its local code text so the app reads the
+    // intensity, duration, medication, and notes values from the Observation.
+    function findComponent(components, codeText) {
+      return components.filter(function (component) {
+        return component && component.code
+          && ((component.code.text && component.code.text === codeText)
+            || (Array.isArray(component.code.coding)
+              && component.code.coding.some(function (coding) { return coding.code === codeText; })));
+      })[0] || null;
     }
 
     // Sets the episode date/time field to the current local time so the student
@@ -275,38 +332,88 @@
         return;
       }
 
-      var entry = {
-        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
-        date: date,
-        intensity: intensity,
-        durationMinutes: hours * 60 + minutes,
-        medication: medication,
-        notes: notes
-      };
-      diaryEntries.unshift(entry);
-      if (!persistMigraineEntries()) {
-        diaryEntries.shift();
-        return;
-      }
-      document.getElementById("migraine-form").reset();
-      document.getElementById("migraine-duration-hours").value = "0";
-      document.getElementById("migraine-duration-minutes").value = "30";
-      setDefaultMigraineDate();
-      renderMigraineEntries();
-      renderMigraineCalendar();
-      setDiaryStatus("Demo entry saved in this browser only.");
+      var resource = buildMigraineObservation(date, intensity, hours * 60 + minutes, medication, notes);
+      createMigraineObservation(resource);
     }
 
-    // Reads the patient-scoped diary and writes it to this browser's local
-    // storage; a storage error is shown instead of pretending the entry saved.
-    function persistMigraineEntries() {
-      try {
-        window.localStorage.setItem(diaryStorageKey, JSON.stringify(diaryEntries));
-        return true;
-      } catch (error) {
-        setDiaryStatus("The demo entry could not be saved in this browser. Check available browser storage and try again.", true);
-        return false;
-      }
+    // Builds a FHIR R4 Observation with the signed-in Patient as subject,
+    // migraine code, effective date/time, and four episode components.
+    function buildMigraineObservation(date, intensity, durationMinutes, medication, notes) {
+      var patientId = activeClient.patient.id;
+      var components = [
+        component("migraine-intensity", "Migraine intensity", { valueInteger: intensity }),
+        component("migraine-duration-minutes", "Migraine duration", {
+          valueQuantity: { value: durationMinutes, unit: "minutes", system: "http://unitsofmeasure.org", code: "min" }
+        })
+      ];
+      if (medication) components.push(component("migraine-medication", "Medication taken", { valueString: medication }));
+      if (notes) components.push(component("migraine-notes", "Notes / Comments", { valueString: notes }));
+      return {
+        resourceType: "Observation",
+        status: "final",
+        code: {
+          coding: [{ system: "http://snomed.info/sct", code: migraineCode, display: "Migraine" }],
+          text: "Migraine episode"
+        },
+        subject: { reference: "Patient/" + patientId },
+        effectiveDateTime: date,
+        issued: new Date().toISOString(),
+        component: components
+      };
+    }
+
+    // Creates the component code used for one entry field in the Observation.
+    function component(code, text, valueFields) {
+      var result = {
+        code: {
+          coding: [{ code: code, display: text }],
+          text: code
+        }
+      };
+      Object.keys(valueFields).forEach(function (key) {
+        result[key] = valueFields[key];
+      });
+      return result;
+    }
+
+    // Creates the FHIR Observation in the authorized SMART sandbox and refreshes
+    // the diary list only after the server accepts it.
+    function createMigraineObservation(resource) {
+      document.getElementById("save-migraine").disabled = true;
+      setDiaryStatus("Saving migraine entry to the sandbox…");
+      activeClient.request("Observation", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/fhir+json",
+          "Accept": "application/fhir+json"
+        },
+        body: JSON.stringify(resource)
+      }).then(function () {
+        document.getElementById("migraine-form").reset();
+        document.getElementById("migraine-duration-hours").value = "0";
+        document.getElementById("migraine-duration-minutes").value = "30";
+        setDefaultMigraineDate();
+        refreshMigraineDiary();
+      }).catch(function () {
+        document.getElementById("save-migraine").disabled = false;
+        setDiaryStatus("We couldn't save the entry. Check the app's Observation write permission and try again.", true);
+      });
+    }
+
+    // Refreshes the migraine Observation search after create or delete so the
+    // list and calendar show the same data returned by the sandbox.
+    function refreshMigraineDiary() {
+      setDiaryStatus("Refreshing saved migraine entries…");
+      searchMigraineObservations(activeClient, activeClient.patient.id).then(function (entries) {
+        diaryEntries = entries;
+        document.getElementById("save-migraine").disabled = false;
+        renderMigraineEntries();
+        renderMigraineCalendar();
+        setDiaryStatus("Demo entry saved to the sandbox.");
+      }).catch(function () {
+        document.getElementById("save-migraine").disabled = false;
+        setDiaryStatus("The entry may have saved, but the refreshed list could not be loaded.", true);
+      });
     }
 
     // Reads saved episode date, intensity, duration, and medication fields to
@@ -355,34 +462,19 @@
       return parts.join(" ") || "0 minutes";
     }
 
-    // Removes the selected demo episode from this patient's local list and
-    // browser storage so the student sees the entry disappear from the diary.
+    // Deletes the selected migraine Observation from the sandbox and refreshes
+    // the list so the student sees the server-backed entry disappear.
     function removeMigraineEntry(id) {
-      var previousEntries = diaryEntries;
-      diaryEntries = diaryEntries.filter(function (entry) { return entry.id !== id; });
-      if (!persistMigraineEntries()) {
-        diaryEntries = previousEntries;
-        return;
-      }
-      renderMigraineEntries();
-      setDiaryStatus("Demo entry removed from this browser.");
-    }
-
-    // Checks that a stored episode has the expected date, intensity, duration,
-    // and medication fields before it is shown as a saved demo entry.
-    function isValidMigraineEntry(entry) {
-      return !!entry
-        && typeof entry.id === "string"
-        && typeof entry.date === "string"
-        && !isNaN(Date.parse(entry.date))
-        && Number.isInteger(entry.intensity)
-        && entry.intensity >= 1
-        && entry.intensity <= 10
-        && Number.isInteger(entry.durationMinutes)
-        && entry.durationMinutes >= 1
-        && entry.durationMinutes <= 60000
-        && typeof entry.medication === "string"
-        && (typeof entry.notes === "undefined" || (typeof entry.notes === "string" && entry.notes.length <= 1000));
+      setDiaryStatus("Removing migraine entry from the sandbox…");
+      activeClient.request("Observation/" + encodeURIComponent(id), {
+        method: "DELETE",
+        headers: { "Accept": "application/fhir+json" }
+      }).then(function () {
+        refreshMigraineDiary();
+        setDiaryStatus("Demo entry removed from the sandbox.");
+      }).catch(function () {
+        setDiaryStatus("We couldn't remove the entry. Check the app's Observation write permission and try again.", true);
+      });
     }
 
     // Writes a readable diary status or validation error so the student knows

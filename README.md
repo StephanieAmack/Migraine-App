@@ -1,6 +1,6 @@
 # Migraine App
 
-A patient-facing SMART on FHIR app that lets patients track fictional migraines in a browser-only diary. Patients sign in to the SMART Health IT R4 sandbox to see a synthetic patient's identity, record the date and time, length, intensity, medication, and additional notes, and review episode counts in a monthly calendar. The sandbox uses synthetic patients. The migraine diary is a demo and is not a secure medical record.
+A patient-facing SMART on FHIR app that lets patients track fictional migraines and save them to a synthetic sandbox patient. Patients sign in to the SMART Health IT R4 sandbox to see a synthetic patient's identity, create migraine Observations with date and time, length, intensity, medication, and additional notes, and review episode counts in a monthly calendar. The sandbox uses synthetic patients. The migraine diary is a demo and is not a secure medical record.
 
 The opening sign-in and patient views use the **Migraine App** brand logo. The opening page contains a colorful patient sign-in card and waits for the user to choose **Sign in as a patient** before starting SMART authorization. The signed-in view does not repeat the former “Patient record” page heading.
 
@@ -22,7 +22,7 @@ Steps:
 2. The page redirects to the SMART sandbox. Sign in as a sandbox test patient and select **Approve** on the authorization screen.
 3. The sandbox returns to `index.html`. **Success:** the page shows the signed-in patient's identity and migraine diary.
 4. Use the diary form to enter a fictional migraine date/time, intensity, duration, medication, and notes. Select **Save demo entry**.
-5. Review the entry in **Saved demo entries** and the monthly calendar. Use the month buttons to look at other months; select **Remove entry** to delete a demo entry from this browser.
+5. Review the entry in **Saved demo entries** and the monthly calendar. Use the month buttons to look at other months; select **Remove entry** to delete a demo Observation from the sandbox patient.
 
 If sign-in fails, open the launch URL again and check the authorization error.
 
@@ -35,9 +35,9 @@ If sign-in fails, open the launch URL again and check the authorization error.
 - Sign in as a patient in the SMART sandbox and see the Patient's name, gender, date of birth, and age.
 - Add a fictional migraine entry with date/time, intensity from 1 to 10, duration, medication, and notes/comments.
 - See saved demo entries and a monthly calendar showing the total number of logged episodes and per-day counts.
-- Remove demo entries saved in the current browser.
+- Remove demo entries saved to the signed-in synthetic patient.
 
-The FHIR record view is read-only. The migraine diary is a separate local demo feature; diary entries are not FHIR resources and are not uploaded to the sandbox.
+Each migraine diary entry is stored as a FHIR R4 `Observation` in the signed-in synthetic sandbox patient record. The app creates, searches, and deletes its migraine Observations through SMART authorization.
 
 ## Requirement 2: FHIR data retrieval and use
 
@@ -46,7 +46,9 @@ The FHIR record view is read-only. The migraine diary is a separate local demo f
 | Resource | Requests | Used for |
 | --- | --- | --- |
 | Patient | `client.patient.read()` for the authorized patient | Patient name, gender, birth date, and calculated age |
-**Migraine diary data:** the browser stores fictional entries in `localStorage`, under a key containing the signed-in sandbox patient ID. The calendar and entry list read from this local data only; they do not issue FHIR requests.
+| Observation | `POST Observation`, `GET Observation?patient={id}&code=http://snomed.info/sct|37796009`, and `DELETE Observation/{id}` | Create, read, and remove migraine diary episodes |
+
+Each migraine episode is an R4 `Observation` with status `final`, code `http://snomed.info/sct|37796009` ("Migraine"), the signed-in Patient in `subject`, `effectiveDateTime` for the episode, and components for intensity, duration in minutes, medication, and notes. The app searches and refreshes the diary after create and delete operations.
 
 ## Requirement 3: SMART workflow and settings
 
@@ -57,12 +59,12 @@ Library: [`fhirclient.js` 3.0.1](https://docs.smarthealthit.org/client-js/), loa
 | Launch type | Standalone patient launch, started by opening `launch.html`. The SMART Health IT sandbox launch options select patient standalone mode (type `3`) and ask the sandbox to select the patient during sign-in. |
 | FHIR server base URL (`iss`) | `sandboxIss`, built by `launch.html` as `https://launch.smarthealthit.org/v/r4/sim/{encoded launch options}/fhir`. A SMART `iss` query parameter can override the default sandbox URL. |
 | Client ID | `my_web_app`, the public client ID used by this sandbox example. There is no client secret in the static app. |
-| Requested scopes | `launch/patient openid fhirUser patient/Patient.read`. This is the least-privilege scope set for the Patient identity and no longer requests unused clinical-resource scopes. |
+| Requested scopes | `launch/patient openid fhirUser patient/Patient.read patient/Observation.read patient/Observation.write`. These scopes cover signed-in Patient identity and reading, creating, and deleting migraine Observation resources. |
 | Redirect URI | `index.html`, resolved relative to the hosted launch page (for this repository: `https://stephanieamack.github.io/Migraine-App/index.html`). Open the hosted HTTPS launch page rather than a local `file://` copy so the browser can return to the app after authorization. |
 | Starting authorization | `launch.html` calls `FHIR.oauth2.authorize({ clientId, scope, redirectUri, iss })`, which redirects the browser to the sandbox authorization flow. |
-| Completing authorization | `index.html` calls `FHIR.oauth2.ready()` to complete sign-in and obtain the authorized client. `client.patient.read()` and `client.request()` make the read-only FHIR requests. |
+| Completing authorization | `index.html` calls `FHIR.oauth2.ready()` to complete sign-in and obtain the authorized client. `client.patient.read()` reads identity, and `client.request()` searches, creates, and deletes migraine Observations. |
 
-Flow: `launch.html` → sandbox patient sign-in and approval → redirect to `index.html` → authorized Patient read → browser displays identity and diary. Diary entries remain in this browser and are not part of the SMART/FHIR exchange.
+Flow: `launch.html` → sandbox patient sign-in and approval → redirect to `index.html` → authorized Patient read and migraine Observation search/create/delete → browser displays identity, diary, and calendar.
 
 ```mermaid
 sequenceDiagram
@@ -72,7 +74,6 @@ sequenceDiagram
   participant A as SMART sandbox authorization
   participant I as index.html (GitHub Pages)
   participant F as SMART Health IT R4 FHIR
-  participant S as Browser localStorage
 
   U->>L: Open launch.html
   L->>A: Start patient standalone authorization
@@ -81,10 +82,13 @@ sequenceDiagram
   I->>A: Complete SMART authorization
   I->>F: Read authorized Patient
   F-->>I: Patient identity
+  I->>F: Search migraine Observation resources
+  F-->>I: Saved migraine Observations
   I->>I: Show identity, diary and calendar
   U->>I: Save fictional migraine entry
-  I->>S: Store entry under sandbox patient ID
-  I->>S: Read local entries for list and calendar counts
+  I->>F: POST Observation with Patient subject
+  F-->>I: Created Observation
+  I->>F: Refresh migraine search
 ```
 
 ## Requirement 4: Accurate and understandable information
@@ -97,8 +101,8 @@ sequenceDiagram
 ## Requirement 5: Responsible development and limitations
 
 - **Synthetic data only:** this project is a class/demo app for the SMART Health IT sandbox. Do not connect it to a real patient's account or enter real health information.
-- **Browser-local diary:** migraine entries are saved in this browser's `localStorage` on this device, keyed by sandbox patient ID. They are not encrypted by this app, backed up, sent to a server, or synced to other devices. Anyone with access to this browser profile may be able to see them. Signing out does not delete the diary entries; clear this site's browser storage to remove them.
-- **FHIR read-only:** the app reads the authorized Patient. It does not read other resources or create, update, or delete FHIR resources.
+- **Synthetic server writes:** migraine entries are written to the authorized SMART sandbox patient as synthetic FHIR Observations. This demonstrates create/read/delete behavior, not storage of real patient health information.
+- **FHIR write limitations:** sandbox support and permission rules determine whether create/delete requests succeed. The app shows a plain-language error and does not claim success until the sandbox responds.
 - **Public static site:** GitHub Pages hosts the app files; it is not a backend and does not provide secure patient-data storage.
 - **Learning prototype:** this demo is not intended for clinical decisions or real patient care. A production patient app would need an appropriate secure data service, privacy/security controls, consent and access design, and review against applicable regulations and interoperability requirements.
 ## Files
