@@ -1,8 +1,7 @@
-# SMART Patient App
+# Migraine App
 
-A patient-facing SMART on FHIR app for GitHub Pages. The patient signs in against the SMART Health IT R4 sandbox and sees their identity and recent height, blood pressure, HDL, and LDL results.
+A patient-facing SMART on FHIR app that lets patients track their migraines. Patients can record migraines in a diary whhere the patient can add time and date of migraine, length, intensity, what medications were taken (if any), and any additional notes. The patient signs in against the SMART Health IT R4 sandbox and sees their identity and medications. Diary entries are stored only in the current browser and device; they are not sent to FHIR or to a server. Do not enter real health information.
 
-The app also includes a migraine diary demo for fictional class data. Diary entries are stored only in the current browser and device; they are not sent to FHIR or to a server. Do not enter real health information.
 
 ## Files
 
