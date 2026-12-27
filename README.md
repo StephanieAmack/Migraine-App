@@ -24,7 +24,7 @@ Steps:
 4. Use the diary form to enter a fictional migraine date/time, intensity, duration, medication, and notes. Select **Save demo entry**.
 5. Review the entry in **Saved demo entries** and the monthly calendar. Use the month buttons to look at other months; select **Remove entry** to delete a demo entry from this browser.
 
-`health.html` confirms that static hosting is working. If sign-in fails, open the launch URL again and check the authorization error.
+If sign-in fails, open the launch URL again and check the authorization error.
 
 ## Requirement 1: Working app and clear purpose
 
@@ -125,7 +125,6 @@ sequenceDiagram
 | --- | --- |
 | `launch.html` | Starts patient standalone SMART sign-in with `FHIR.oauth2.authorize()`. |
 | `index.html` | OAuth redirect target; patient identity, recent observations, local migraine diary, and monthly calendar. |
-| `health.html` | Static hosting check. |
 | `.nojekyll` | Serves files as-is on GitHub Pages. |
 | `README.md` | Project description, launch instructions, behavior, and limitations. |
 
