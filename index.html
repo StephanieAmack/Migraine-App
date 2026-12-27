@@ -398,7 +398,7 @@
         document.getElementById("migraine-duration-hours").value = "0";
         document.getElementById("migraine-duration-minutes").value = "30";
         setDefaultMigraineDate();
-        refreshMigraineDiary();
+        refreshMigraineDiary("Demo entry saved to the sandbox.");
       }).catch(function () {
         document.getElementById("save-migraine").disabled = false;
         setDiaryStatus("We couldn't save the entry. Check the app's Observation write permission and try again.", true);
@@ -447,14 +447,14 @@
 
     // Refreshes the migraine Observation search after create or delete so the
     // list and calendar show the same data returned by the sandbox.
-    function refreshMigraineDiary() {
+    function refreshMigraineDiary(successMessage) {
       setDiaryStatus("Refreshing saved migraine entries…");
       searchMigraineObservations(activeClient, activeClient.patient.id).then(function (entries) {
         diaryEntries = entries;
         document.getElementById("save-migraine").disabled = false;
         renderMigraineEntries();
         renderMigraineCalendar();
-        setDiaryStatus("Demo entry saved to the sandbox.");
+        setDiaryStatus(successMessage || "Saved migraine entries refreshed.");
       }).catch(function () {
         document.getElementById("save-migraine").disabled = false;
         setDiaryStatus("The entry may have saved, but the refreshed list could not be loaded.", true);
@@ -512,8 +512,7 @@
     function removeMigraineEntry(id) {
       setDiaryStatus("Removing migraine entry from the sandbox…");
       deleteMigraineObservation(id).then(function () {
-        refreshMigraineDiary();
-        setDiaryStatus("Demo entry removed from the sandbox.");
+        refreshMigraineDiary("Demo entry removed from the sandbox.");
       }).catch(function () {
         setDiaryStatus("We couldn't remove the entry. Check the app's Observation write permission and try again.", true);
       });
