@@ -97,7 +97,7 @@ sequenceDiagram
 
 - Patient identity fields are labeled **Name**, **Gender**, **Date of birth**, and **Age**. Missing identity fields show **Not recorded**.
 - The diary labels episode date/time, intensity, duration, medication, and notes. Intensity must be a whole number from 1 to 10; duration must be at least one minute. Medication and notes may be left blank.
-- The monthly calendar provides previous/next navigation, a monthly episode total, and visible text counts for days with entries. Counts represent diary entries (episodes), not unique dates; a day with multiple entries shows that number.
+- The monthly calendar provides previous/next navigation, a monthly episode total, and a fixed-width seven-column grid. Calendar days show **Migraine** for each episode, with medication in a normal-weight line underneath when it was logged.
 - Diary status, empty, and validation messages are text. User-entered medication and notes are displayed as text rather than interpreted as HTML.
 
 ## Requirement 5: Responsible development and limitations

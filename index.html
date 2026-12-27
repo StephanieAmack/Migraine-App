@@ -58,8 +58,11 @@
     #migraine-entries p { margin: 0.25rem 0; }
     .calendar-controls { align-items: center; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; }
     .calendar-controls h3 { margin: 0; }
+    .calendar { table-layout: fixed; }
+    .calendar th, .calendar td { overflow-wrap: anywhere; width: 14.285%; }
     .calendar td { height: 4rem; vertical-align: top; }
     .calendar-day-count { display: block; font-size: 0.85rem; font-weight: 700; margin-top: 0.3rem; }
+    .calendar-medication { display: block; font-size: 0.78rem; font-weight: 400; line-height: 1.25; margin-top: 0.1rem; }
     .visually-hidden { clip: rect(0, 0, 0, 0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
     button { padding: 0.45rem 0.75rem; }
     @media (max-width: 32rem) {
@@ -138,13 +141,13 @@
         <table class="calendar" aria-labelledby="calendar-month" aria-describedby="calendar-help">
           <thead>
             <tr>
-              <th scope="col">Sunday</th>
-              <th scope="col">Monday</th>
-              <th scope="col">Tuesday</th>
-              <th scope="col">Wednesday</th>
-              <th scope="col">Thursday</th>
-              <th scope="col">Friday</th>
-              <th scope="col">Saturday</th>
+              <th scope="col">Sun</th>
+              <th scope="col">Mon</th>
+              <th scope="col">Tue</th>
+              <th scope="col">Wed</th>
+              <th scope="col">Thu</th>
+              <th scope="col">Fri</th>
+              <th scope="col">Sat</th>
             </tr>
           </thead>
           <tbody id="calendar-days"></tbody>
@@ -562,14 +565,15 @@
       var monthName = calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
       var firstWeekday = new Date(year, month, 1).getDay();
       var daysInMonth = new Date(year, month + 1, 0).getDate();
-      var counts = {};
+      var entriesByDate = {};
       var monthTotal = 0;
 
       diaryEntries.forEach(function (entry) {
         var dateKey = entry.date.slice(0, 10);
         if (dateKey.slice(0, 4) === String(year)
           && Number(dateKey.slice(5, 7)) - 1 === month) {
-          counts[dateKey] = (counts[dateKey] || 0) + 1;
+          entriesByDate[dateKey] = entriesByDate[dateKey] || [];
+          entriesByDate[dateKey].push(entry);
           monthTotal += 1;
         }
       });
@@ -589,7 +593,8 @@
         var day = cellIndex - firstWeekday + 1;
         if (day > 0 && day <= daysInMonth) {
           var dateKey = year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
-          var count = counts[dateKey] || 0;
+          var dayEntries = entriesByDate[dateKey] || [];
+          var count = dayEntries.length;
           var date = document.createElement("time");
           date.dateTime = dateKey;
           date.textContent = String(day);
@@ -600,10 +605,18 @@
           accessibleCount.textContent = count + (count === 1 ? " migraine" : " migraines");
           cell.appendChild(accessibleCount);
           if (count > 0) {
-            var visibleCount = document.createElement("span");
-            visibleCount.className = "calendar-day-count";
-            visibleCount.textContent = count + (count === 1 ? " migraine" : " migraines");
-            cell.appendChild(visibleCount);
+            dayEntries.forEach(function (entry) {
+              var visibleLabel = document.createElement("span");
+              visibleLabel.className = "calendar-day-count";
+              visibleLabel.textContent = "Migraine";
+              cell.appendChild(visibleLabel);
+              if (entry.medication) {
+                var medication = document.createElement("span");
+                medication.className = "calendar-medication";
+                medication.textContent = entry.medication;
+                cell.appendChild(medication);
+              }
+            });
           }
         } else {
           cell.setAttribute("aria-hidden", "true");
