@@ -222,7 +222,6 @@
     // links, then reads effectiveDateTime and component fields into diary entries.
     function searchMigraineObservations(client, patientId) {
       var query = "Observation?patient=" + encodeURIComponent(patientId)
-        + "&code=http://snomed.info/sct|" + encodeURIComponent(migraineCode)
         + "&_sort=-date&_count=100";
       return client.request(query).then(function (bundle) {
         return readMigraineObservationPages(client, bundle, []);

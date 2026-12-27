@@ -48,7 +48,7 @@ Each migraine diary entry is stored as a FHIR R4 `Observation` in the signed-in 
 | Resource | Requests | Used for |
 | --- | --- | --- |
 | Patient | `client.patient.read()` for the authorized patient | Patient name, gender, birth date, and calculated age |
-| Observation | `POST Observation`, `GET Observation?patient={id}&code=http://snomed.info/sct|37796009`, and `DELETE Observation/{id}` | Create, read, and remove migraine diary episodes |
+| Observation | `POST Observation`, `GET Observation?patient={id}&_sort=-date&_count=100`, and `DELETE Observation/{id}` | Create, read, and remove migraine diary episodes |
 
 Each migraine episode is an R4 `Observation` with status `final`, code `http://snomed.info/sct|37796009` ("Migraine"), the signed-in Patient in `subject`, `effectiveDateTime` for the episode, and components for intensity, duration in minutes, medication, and notes. The app searches and refreshes the diary after create and delete operations.
 
