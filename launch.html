@@ -3,14 +3,149 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in | SMART Patient App</title>
+  <title>Migraine App | Sign in</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      font-size: 1rem;
+      line-height: 1.5;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(92, 184, 178, 0.22), transparent 22rem),
+        radial-gradient(circle at 88% 82%, rgba(244, 173, 92, 0.20), transparent 24rem),
+        #f5f9fc;
+      margin: 0 auto;
+      max-width: 40rem;
+      padding: 0 1rem;
+      min-height: 100vh;
+    }
+    main {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .brand {
+      align-items: flex-end;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin: 0 0 1.75rem;
+    }
+    .brand-mark {
+      align-items: center;
+      background: linear-gradient(145deg, #2f7f76, #315d86 58%, #6e63a5);
+      box-shadow: 0 0.75rem 1.75rem rgba(47, 127, 118, 0.26);
+      border-radius: 50%;
+      color: white;
+      display: inline-flex;
+      font-size: 1.7rem;
+      font-weight: 800;
+      height: 5.25rem;
+      justify-content: center;
+      position: relative;
+      width: 5.25rem;
+    }
+    .brand-mark::before,
+    .brand-mark::after {
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      border-left-color: transparent;
+      border-radius: 50%;
+      content: "";
+      height: 2.5rem;
+      position: absolute;
+      width: 2.5rem;
+    }
+    .brand-mark::after {
+      border-color: rgba(255, 255, 255, 0.42);
+      border-right-color: transparent;
+      height: 3.5rem;
+      width: 3.5rem;
+    }
+    .brand-mark span {
+      position: relative;
+      z-index: 1;
+    }
+    .brand-copy { min-width: 14rem; }
+    .brand-name {
+      color: #172f52;
+      font-size: clamp(2.25rem, 10vw, 4rem);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+      margin: 0;
+    }
+    .brand-subtitle {
+      color: #3e7370;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.19em;
+      margin: 0.55rem 0 0;
+      text-transform: uppercase;
+    }
+    .sign-in-card {
+      border: 1px solid #b9cfe0;
+      border-top: 0.45rem solid #5cb8b2;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 1.2rem 2.5rem rgba(23, 47, 82, 0.12);
+      padding: 1.5rem;
+    }
+    .sign-in-card h1 {
+      color: #172f52;
+      font-size: 1.55rem;
+      margin: 0 0 0.5rem;
+    }
+    .sign-in-card p { color: #40566a; margin: 0.5rem 0 1rem; }
+    .sign-in-actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    #patient-sign-in {
+      background: #315d86;
+      border: 0;
+      border-radius: 999px;
+      color: #ffffff;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 800;
+      min-width: 12rem;
+      padding: 0.75rem 1.25rem;
+      box-shadow: 0 0.55rem 1.2rem rgba(49, 93, 134, 0.22);
+    }
+    #patient-sign-in:hover { background: #234767; }
+    #patient-sign-in:focus-visible { outline: 3px solid #f4ad5c; outline-offset: 3px; }
+    .health-link { color: #315d86; font-weight: 700; }
+    #error { color: #8a1f1f; }
+    @media (max-width: 32rem) {
+      main { justify-content: flex-start; padding-top: 2rem; }
+      .brand { align-items: center; }
+      .brand-mark { height: 4.25rem; width: 4.25rem; }
+      .brand-copy { min-width: 12rem; }
+    }
+  </style>
 </head>
 <body>
   <main>
-    <h1>Starting patient sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in there as the patient, then the sandbox sends you back here.</p>
-    <p id="error"></p>
+    <header class="brand" aria-label="Migraine App">
+      <span class="brand-mark" aria-hidden="true"><span>M</span></span>
+      <div class="brand-copy">
+        <p class="brand-name">Migraine App</p>
+        <p class="brand-subtitle">Patient diary</p>
+      </div>
+    </header>
+    <section class="sign-in-card" aria-live="polite">
+      <h1>Patient sign-in</h1>
+      <p>Sign in with a synthetic SMART Health IT sandbox patient to view the demo record and migraine diary.</p>
+      <div class="sign-in-actions">
+        <button id="patient-sign-in" type="button">Sign in as a patient</button>
+        <a class="health-link" href="./health.html">Health check</a>
+      </div>
+      <p id="error"></p>
+    </section>
   </main>
   <script>
     // Patient standalone against the SMART Health IT R4 sandbox.
@@ -29,21 +164,30 @@
       + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
       + "/fhir";
 
-    // authorize() redirects the browser. Code after it does not run
-    // unless the sandbox cannot be reached.
-    FHIR.oauth2.authorize({
-      // Public client. The sandbox does not require a registered secret.
-      clientId: "my_web_app",
-      // launch/patient asks the sandbox to pick the patient during sign-in.
-      scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
-      // Must be this app's index.html. fhir-client turns the relative URL
-      // into the full GitHub Pages URL before sending it.
-      redirectUri: "index.html",
-      iss: sandboxIss
-    }).catch(function (error) {
-      document.querySelector("h1").textContent = "Could not start sign-in";
-      document.getElementById("error").textContent = error.message || String(error);
-    });
+    document.getElementById("patient-sign-in").addEventListener("click", startPatientSignIn);
+
+    // Reads the SMART sandbox configuration and starts patient sign-in only
+    // after the user chooses the button, so the student sees this sign-in page.
+    function startPatientSignIn() {
+      document.getElementById("patient-sign-in").disabled = true;
+      document.getElementById("error").textContent = "";
+      // authorize() redirects the browser. Code after it does not run
+      // unless the sandbox cannot be reached.
+      FHIR.oauth2.authorize({
+        // Public client. The sandbox does not require a registered secret.
+        clientId: "my_web_app",
+        // launch/patient asks the sandbox to pick the patient during sign-in.
+        scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
+        // Must be this app's index.html. fhir-client turns the relative URL
+        // into the full GitHub Pages URL before sending it.
+        redirectUri: "index.html",
+        iss: sandboxIss
+      }).catch(function (error) {
+        document.getElementById("patient-sign-in").disabled = false;
+        document.querySelector(".sign-in-card h1").textContent = "Could not start sign-in";
+        document.getElementById("error").textContent = error.message || String(error);
+      });
+    }
   </script>
 </body>
 </html>
