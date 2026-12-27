@@ -1,6 +1,6 @@
-# Migraine-App
+# Migraine App
 
-A patient-facing SMART on FHIR learning app. A patient signs in to the SMART Health IT R4 sandbox to see a sample patient's identity and selected observations, record fictional migraine episodes, and review their episode counts in a monthly calendar. The sandbox uses synthetic patients. The migraine diary is a browser-only demo and is not a secure medical record.
+A patient-facing SMART on FHIR app that lets patients track fictional migraines in a browser-only diary. Patients sign in to the SMART Health IT R4 sandbox to see a synthetic patient's identity and selected observations, record the date and time, length, intensity, medication, and additional notes, and review episode counts in a monthly calendar. The sandbox uses synthetic patients. The migraine diary is a demo and is not a secure medical record.
 
 The opening sign-in and patient views use the **Migraine App** brand logo. The opening page contains a colorful patient sign-in card and waits for the user to choose **Sign in as a patient** before starting SMART authorization. The signed-in view does not repeat the former “Patient record” page heading.
 
@@ -119,7 +119,6 @@ sequenceDiagram
 - **FHIR read-only:** the app reads the authorized Patient and selected Observations. It does not create, update, or delete FHIR resources.
 - **Public static site:** GitHub Pages hosts the app files; it is not a backend and does not provide secure patient-data storage.
 - **Learning prototype:** this demo is not intended for clinical decisions or real patient care. A production patient app would need an appropriate secure data service, privacy/security controls, consent and access design, and review against applicable regulations and interoperability requirements.
-
 ## Files
 
 | File | Purpose |
