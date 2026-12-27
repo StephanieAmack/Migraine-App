@@ -78,7 +78,7 @@
     </header>
 
     <section id="signed-out" aria-label="Sign in">
-      <p>Sign in as the patient to view the identity and recent results in your sandbox record.</p>
+      <p>Sign in as the patient to view your identity and use the migraine diary.</p>
       <ul>
         <li><a href="./launch.html">Sign in</a></li>
       </ul>
@@ -96,38 +96,6 @@
         <dt>Age</dt>
         <dd id="patient-age">Loading…</dd>
       </dl>
-
-      <section aria-labelledby="recent-results-heading">
-        <h2 id="recent-results-heading">Recent results</h2>
-        <p id="record-status" role="status" aria-live="polite">Loading your patient record…</p>
-        <p id="empty-state" hidden>The sandbox patient has no matching observations.</p>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Result</th>
-              <th scope="col">Most recent value</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Height</th>
-              <td><span id="height-value">Not recorded</span><time id="height-date" hidden></time></td>
-            </tr>
-            <tr>
-              <th scope="row">Blood pressure</th>
-              <td><span id="blood-pressure-value">Not recorded</span><time id="blood-pressure-date" hidden></time></td>
-            </tr>
-            <tr>
-              <th scope="row">HDL</th>
-              <td><span id="hdl-value">Not recorded</span><time id="hdl-date" hidden></time></td>
-            </tr>
-            <tr>
-              <th scope="row">LDL</th>
-              <td><span id="ldl-value">Not recorded</span><time id="ldl-date" hidden></time></td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
 
       <section aria-labelledby="migraine-diary-heading">
         <h2 id="migraine-diary-heading">Migraine diary (demo)</h2>
@@ -200,8 +168,6 @@
     <p id="error" class="error" role="alert" hidden></p>
   </main>
   <script>
-    var loincSystem = "http://loinc.org";
-    var requestedCodes = ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"];
     var diaryEntries = [];
     var diaryStorageKey = "";
     var calendarMonth = new Date();
@@ -216,14 +182,12 @@
     document.getElementById("previous-month").addEventListener("click", function () { changeCalendarMonth(-1); });
     document.getElementById("next-month").addEventListener("click", function () { changeCalendarMonth(1); });
 
-    // Reads the signed-in Patient and its requested Observations, then shows
-    // identity fields before loading results so a failed search keeps identity visible.
+    // Reads the signed-in Patient and initializes the browser-local diary
+    // so the student sees identity and migraine tools together.
     function loadRecord(client) {
       return client.patient.read().then(function (patient) {
         showPatient(patient);
-        setStatus("Loading recent results…");
         initializeMigraineDiary(client.patient.id);
-        return searchObservations(client, client.patient.id).then(showObservations, showObservationError);
       });
     }
 
@@ -494,40 +458,6 @@
       }
     }
 
-    // Requests only the six listed LOINC Observation codes for the authorized
-    // patient; it reads the search bundle and shows the matching recent rows.
-    function searchObservations(client, patientId) {
-      if (!patientId) {
-        return Promise.reject(new Error("The signed-in patient ID is unavailable."));
-      }
-      var tokens = requestedCodes.map(function (code) { return loincSystem + "|" + code; }).join(",");
-      var query = "Observation?patient=" + encodeURIComponent(patientId)
-        + "&code=" + encodeURIComponent(tokens)
-        + "&_count=100&_sort=-date";
-      return client.request(query).then(function (bundle) {
-        return readNextObservationPage(client, bundle, []);
-      });
-    }
-
-    // Requests any remaining pages in the Observation search and reads each
-    // resource from its bundle entry so the student sees all matching results.
-    function readNextObservationPage(client, bundle, observations) {
-      var entries = bundle && Array.isArray(bundle.entry) ? bundle.entry : [];
-      entries.forEach(function (entry) {
-        if (entry && entry.resource && entry.resource.resourceType === "Observation") {
-          observations.push(entry.resource);
-        }
-      });
-      var links = bundle && Array.isArray(bundle.link) ? bundle.link : [];
-      var next = links.filter(function (link) { return link && link.relation === "next"; })[0];
-      if (!next || !next.url) {
-        return observations;
-      }
-      return client.request(next.url).then(function (nextBundle) {
-        return readNextObservationPage(client, nextBundle, observations);
-      });
-    }
-
     // Shows the Patient's name, gender, birthDate, and calculated age as the
     // first content in the record so the student can confirm whose data is shown.
     function showPatient(patient) {
@@ -535,145 +465,6 @@
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
       document.getElementById("patient-birth-date").textContent = patient.birthDate || "Not recorded";
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
-    }
-
-    // Selects the newest Observation for each LOINC code, reads valueQuantity
-    // and effectiveDateTime or issued, and fills each visible result row.
-    function showObservations(observations) {
-      var height = mostRecent(observations, "8302-2");
-      var hdl = mostRecent(observations, "2085-9");
-      var ldl = mostRecent(observations, "13457-7");
-      var bloodPressure = bloodPressureResult(observations);
-      var hasMatchingObservation = observations.some(function (item) {
-        return observationCodes(item).some(function (code) {
-          return requestedCodes.indexOf(code) !== -1;
-        });
-      });
-
-      setResult("height", height ? quantityText(height.valueQuantity) : null, resultDate(height));
-      setResult("hdl", hdl ? quantityText(hdl.valueQuantity) : null, resultDate(hdl));
-      setResult("ldl", ldl ? quantityText(ldl.valueQuantity) : null, resultDate(ldl));
-      setResult("blood-pressure", bloodPressure.value, bloodPressure.date);
-      document.getElementById("empty-state").hidden = hasMatchingObservation;
-      setStatus("");
-    }
-
-    // Prefers the newest blood-pressure panel's components, falls back to the
-    // newest separate systolic/diastolic Observations, and shows both values.
-    function bloodPressureResult(observations) {
-      var panel = mostRecent(observations, "85354-9");
-      var systolicComponent = panel && observationComponent(panel, "8480-6");
-      var diastolicComponent = panel && observationComponent(panel, "8462-4");
-      var systolicObservation = mostRecent(observations, "8480-6");
-      var diastolicObservation = mostRecent(observations, "8462-4");
-      var systolic = systolicComponent && systolicComponent.valueQuantity;
-      var diastolic = diastolicComponent && diastolicComponent.valueQuantity;
-      var systolicSource = systolic && panel;
-      var diastolicSource = diastolic && panel;
-
-      if (!quantityHasValue(systolic) && systolicObservation) {
-        systolic = systolicObservation.valueQuantity;
-        systolicSource = systolicObservation;
-      }
-      if (!quantityHasValue(diastolic) && diastolicObservation) {
-        diastolic = diastolicObservation.valueQuantity;
-        diastolicSource = diastolicObservation;
-      }
-      var dates = [resultDate(systolicSource), resultDate(diastolicSource)].filter(Boolean);
-      dates.sort(function (left, right) { return parseDate(right) - parseDate(left); });
-
-      return {
-        value: !quantityHasValue(systolic) && !quantityHasValue(diastolic)
-          ? "Not recorded"
-          : quantityText(systolic) + " / " + quantityText(diastolic),
-        date: dates[0] || ""
-      };
-    }
-
-    // Reads a panel's component code and valueQuantity for systolic or
-    // diastolic pressure, which the student sees combined in one row.
-    function observationComponent(panel, code) {
-      var components = panel && Array.isArray(panel.component) ? panel.component : [];
-      return components.filter(function (component) {
-        return observationCodes({ code: component.code }).indexOf(code) !== -1;
-      })[0] || null;
-    }
-
-    // Finds an Observation with the requested LOINC code and chooses the one
-    // with the newest effectiveDateTime or issued date for its displayed row.
-    function mostRecent(observations, code) {
-      var matches = observations.filter(function (item) {
-        return observationCodes(item).indexOf(code) !== -1;
-      });
-      matches.sort(function (left, right) {
-        return parseDate(resultDate(right)) - parseDate(resultDate(left));
-      });
-      return matches[0] || null;
-    }
-
-    // Reads LOINC codings from an Observation or blood-pressure component so
-    // the correct requested measurement appears under its patient-facing label.
-    function observationCodes(resource) {
-      var codeable = resource && resource.code;
-      var codings = codeable && Array.isArray(codeable.coding) ? codeable.coding : [];
-      return codings.filter(function (coding) {
-        return coding && (!coding.system || coding.system === loincSystem);
-      }).map(function (coding) { return coding.code; }).filter(Boolean);
-    }
-
-    // Reads the quantity value and unit and formats both together; if the
-    // Observation has no value, the student sees "Not recorded".
-    function quantityText(quantity) {
-      if (!quantityHasValue(quantity)) {
-        return "Not recorded";
-      }
-      var unit = quantity.unit || quantity.code || "";
-      return String(quantity.value) + (unit ? " " + unit : "");
-    }
-
-    // Checks whether valueQuantity contains a value, which determines whether
-    // the result row shows a number or "Not recorded".
-    function quantityHasValue(quantity) {
-      return !!quantity && quantity.value !== undefined && quantity.value !== null && quantity.value !== "";
-    }
-
-    // Writes one result value and its effectiveDateTime or issued date into
-    // the labeled table row so the student sees when that result was recorded.
-    function setResult(id, value, date) {
-      document.getElementById(id + "-value").textContent = value || "Not recorded";
-      var time = document.getElementById(id + "-date");
-      if (!date) {
-        time.hidden = true;
-        time.textContent = "";
-        time.removeAttribute("datetime");
-        return;
-      }
-      time.hidden = false;
-      time.dateTime = date;
-      time.textContent = "Date: " + formatDate(date);
-    }
-
-    // Reads effectiveDateTime first and issued second so the result row shows
-    // the resource's available date or no date when neither field is present.
-    function resultDate(observation) {
-      return observation && (observation.effectiveDateTime || observation.issued) || "";
-    }
-
-    // Parses an Observation date for sorting; undated or invalid dates sort
-    // last, so the newest dated result is chosen for the student.
-    function parseDate(value) {
-      var parsed = value ? Date.parse(value) : NaN;
-      return isNaN(parsed) ? -Infinity : parsed;
-    }
-
-    // Formats the result date for a person while preserving date-only values
-    // as written, so the student does not see a shifted calendar day.
-    function formatDate(value) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-        return value;
-      }
-      var date = new Date(value);
-      return isNaN(date.getTime()) ? value : date.toLocaleDateString();
     }
 
     // Reads the Patient's first available HumanName without assuming name[0]
@@ -710,30 +501,10 @@
       return age >= 0 ? age + " years" : "Not recorded";
     }
 
-    // Shows the authorized record and its loading message while Patient and
-    // Observation data are requested, so the student knows the page is working.
+    // Shows the authorized patient record and local migraine diary.
     function showRecord() {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
-      setStatus("Loading your patient record…");
-    }
-
-    // Updates the visible status message after loading, empty, or result states
-    // so that progress and errors are conveyed as readable text.
-    function setStatus(message) {
-      var status = document.getElementById("record-status");
-      status.textContent = message;
-      status.className = message.indexOf("We couldn't") === 0 ? "error" : "";
-    }
-
-    // Leaves the patient's identity visible when Observation search fails and
-    // tells the student in plain language that the results could not load.
-    function showObservationError() {
-      ["height", "blood-pressure", "hdl", "ldl"].forEach(function (id) {
-        setResult(id, "Not available", "");
-      });
-      document.getElementById("empty-state").hidden = true;
-      setStatus("We couldn't load recent results. Please try again later.");
     }
 
     // Shows a readable Patient-load or authorization error instead of leaving
