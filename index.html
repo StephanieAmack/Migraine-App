@@ -355,10 +355,24 @@
           text: "Migraine episode"
         },
         subject: { reference: "Patient/" + patientId },
-        effectiveDateTime: date,
+        effectiveDateTime: toFhirDateTime(date),
         issued: new Date().toISOString(),
         component: components
       };
+    }
+
+    // Converts a browser datetime-local value into a FHIR R4 dateTime that
+    // includes seconds and a timezone, such as 2025-02-03T11:30:00-06:00.
+    function toFhirDateTime(localDateTime) {
+      var date = new Date(localDateTime);
+      if (isNaN(date.getTime())) return localDateTime;
+      var pad = function (value) { return String(value).padStart(2, "0"); };
+      var offset = -date.getTimezoneOffset();
+      var sign = offset >= 0 ? "+" : "-";
+      var absoluteOffset = Math.abs(offset);
+      return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+        + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds())
+        + sign + pad(Math.floor(absoluteOffset / 60)) + ":" + pad(absoluteOffset % 60);
     }
 
     // Creates the component code used for one entry field in the Observation.
@@ -380,14 +394,7 @@
     function createMigraineObservation(resource) {
       document.getElementById("save-migraine").disabled = true;
       setDiaryStatus("Saving migraine entry to the sandbox…");
-      activeClient.request("Observation", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/fhir+json",
-          "Accept": "application/fhir+json"
-        },
-        body: JSON.stringify(resource)
-      }).then(function () {
+      postMigraineObservation(resource).then(function () {
         document.getElementById("migraine-form").reset();
         document.getElementById("migraine-duration-hours").value = "0";
         document.getElementById("migraine-duration-minutes").value = "30";
@@ -396,6 +403,46 @@
       }).catch(function () {
         document.getElementById("save-migraine").disabled = false;
         setDiaryStatus("We couldn't save the entry. Check the app's Observation write permission and try again.", true);
+      });
+    }
+
+    // Sends the FHIR resource with the SMART access token using the same
+    // sandbox endpoint and exposes non-2xx or invalid responses as an error.
+    function postMigraineObservation(resource) {
+      var state = activeClient.state || {};
+      var serverUrl = state.serverUrl || "";
+      var token = state.tokenResponse && state.tokenResponse.access_token;
+      if (!serverUrl || !token) {
+        return Promise.reject(new Error("The SMART sandbox authorization is unavailable."));
+      }
+      return fetch(serverUrl.replace(/\/$/, "") + "/Observation", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Content-Type": "application/fhir+json",
+          "Accept": "application/fhir+json"
+        },
+        body: JSON.stringify(resource)
+      }).then(function (response) {
+        if (!response.ok) return readFhirError(response);
+        return response.json().catch(function () { return null; });
+      }).then(function (response) {
+        if (!response || response.resourceType !== "Observation" || !response.id) {
+          return Promise.reject(new Error("The sandbox did not return a saved Observation."));
+        }
+        return response;
+      });
+    }
+
+    // Reads a plain-language server error from an OperationOutcome response;
+    // otherwise it shows the HTTP status so save/delete failures are not hidden.
+    function readFhirError(response) {
+      return response.text().then(function (text) {
+        var outcome;
+        try { outcome = JSON.parse(text); } catch (error) { outcome = null; }
+        var issue = outcome && Array.isArray(outcome.issue) ? outcome.issue[0] : null;
+        var details = issue && ((issue.details && issue.details.text) || issue.diagnostics);
+        throw new Error(details || "The sandbox returned HTTP " + response.status + ".");
       });
     }
 
@@ -465,14 +512,32 @@
     // the list so the student sees the server-backed entry disappear.
     function removeMigraineEntry(id) {
       setDiaryStatus("Removing migraine entry from the sandbox…");
-      activeClient.request("Observation/" + encodeURIComponent(id), {
-        method: "DELETE",
-        headers: { "Accept": "application/fhir+json" }
-      }).then(function () {
+      deleteMigraineObservation(id).then(function () {
         refreshMigraineDiary();
         setDiaryStatus("Demo entry removed from the sandbox.");
       }).catch(function () {
         setDiaryStatus("We couldn't remove the entry. Check the app's Observation write permission and try again.", true);
+      });
+    }
+
+    // Deletes the Observation through the SMART server using the bearer token,
+    // and reports HTTP/OperationOutcome failures instead of claiming success.
+    function deleteMigraineObservation(id) {
+      var state = activeClient.state || {};
+      var serverUrl = state.serverUrl || "";
+      var token = state.tokenResponse && state.tokenResponse.access_token;
+      if (!serverUrl || !token) {
+        return Promise.reject(new Error("The SMART sandbox authorization is unavailable."));
+      }
+      return fetch(serverUrl.replace(/\/$/, "") + "/Observation/" + encodeURIComponent(id), {
+        method: "DELETE",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/fhir+json"
+        }
+      }).then(function (response) {
+        if (!response.ok) return readFhirError(response);
+        return response;
       });
     }
 
